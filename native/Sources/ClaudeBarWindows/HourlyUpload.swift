@@ -23,6 +23,8 @@ public struct HourlyUpload {
 
     /// Uploads, and answers the code the process ends with.
     public func run() async -> Int32 {
+        let started = clock()
+        log(.info, "Leaderboard upload started by the scheduled task")
         let client = self.client()
         let membership = client.membership()
         guard membership.isOn, membership.isJoined else {
@@ -31,6 +33,7 @@ public struct HourlyUpload {
         }
         let uploader = client.uploader(for: membership)
         await uploader.uploadNow()
+        log(.info, Self.took(from: started, to: clock(), read: client.logs.lastRead))
         if let error = uploader.lastError {
             log(.error, "Leaderboard upload failed: \(error.localizedDescription)")
             return 1
@@ -54,7 +57,9 @@ public struct HourlyUpload {
     /// The whole run, and in it the two reads and what came after them: the
     /// request, and recording its answer. A run that read nothing has no parts.
     static func took(from started: ContinuousClock.Instant, to ended: ContinuousClock.Instant, read: DeviceTokenLogs.Read?) -> String {
-        ""
+        let whole = "Leaderboard upload took \(seconds(ended - started))"
+        guard let read else { return whole }
+        return whole + ": WSL \(seconds(read.wsl)), this PC's logs \(seconds(read.windows)), sending \(seconds(ended - read.ended))"
     }
 
     /// `25.7 s`, to the nearest tenth.

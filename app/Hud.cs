@@ -28,6 +28,10 @@ internal sealed class Hud : IDisposable
     /// A redraw asked for while the HUD was pressed or dragged: run once it's released.
     private bool _renderLater;
 
+    /// Every 30 seconds: for what the window shows by the clock.
+    internal Action? Ticked;
+    /// A reply's "state": the membership, read afresh from the settings file.
+    internal Action<JsonObject>? StateRead;
     /// The reading changed, or whether it's offline: for the window's Limits page and the taskbar dot.
     internal Action? Changed;
     /// A limit crossed into trouble or came back (Task 11): the app notifies.
@@ -69,7 +73,11 @@ internal sealed class Hud : IDisposable
         _view.MenuOpened = _window.Activate;
         _poll = queue.CreateTimer();
         _poll.Interval = TimeSpan.FromSeconds(30);
-        _poll.Tick += (_, _) => _ = Read(refresh: false);
+        _poll.Tick += (_, _) =>
+        {
+            Ticked?.Invoke();
+            _ = Read(refresh: false);
+        };
         _tick = queue.CreateTimer();
         _tick.Tick += (_, _) =>
         {
@@ -115,6 +123,7 @@ internal sealed class Hud : IDisposable
         try { reply = await _read(refresh); }
         catch (Exception error) { reply = new JsonObject { ["error"] = error.Message }; }
         finally { _reading = false; }
+        if (reply["state"] is JsonObject state) StateRead?.Invoke(state);
         Error = reply["error"]?.GetValue<string>();
         var wslChanged = KeepWsl(reply["wsl"] as JsonObject);
         if (HudData.Parse(reply) is not { } data)

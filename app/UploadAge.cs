@@ -32,18 +32,27 @@ internal static class UploadAge
     /// file couldn't be read, or the membership ended elsewhere.
     internal static bool Follow(JsonObject? held, JsonObject read)
     {
-        return false;
+        if (held is null || !Joined(held) || !Joined(read) || Order(read) <= Order(held)) return false;
+        var changed = false;
+        foreach (var field in new[] { "count", "lastUpload", "refused" })
+        {
+            if (JsonNode.DeepEquals(held[field], read[field])) continue;
+            held[field] = read[field]?.DeepClone();
+            changed |= field != "count";
+        }
+        return changed;
     }
 
     private static bool Joined(JsonObject state) => state["joined"]?.GetValue<bool>() == true;
 
-    private static long Count(JsonObject state) => state["count"]?.GetValue<long>() ?? 0;
+    private static long Order(JsonObject state) => state["count"]?.GetValue<long>() ?? 0;
 
     /// How long ago, in the app's own words rather than the system's date
     /// format, so every line reads in one language. An upload over a minute
     /// ahead of now was made before the clock was set back: how long ago isn't known.
     private static string Ago(TimeSpan since)
     {
+        if (since < TimeSpan.FromMinutes(-1)) return "before the clock was set back";
         if (since < TimeSpan.FromMinutes(1)) return "just now";
         if (since < TimeSpan.FromHours(1)) return $"{(long)since.TotalMinutes} min ago";
         if (since < TimeSpan.FromDays(1)) return $"{Count((long)since.TotalHours, "hour")} ago";
