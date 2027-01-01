@@ -42,7 +42,7 @@ struct ProviderRootsTests {
 
     @Test func `should take a database file whole`() {
         let opencode = roots("opencode-go")
-        #expect(opencode.credentials == [home("/.local/share/opencode/auth.json"), home("/.local/share/opencode/opencode.db")])
+        #expect(opencode.credentials == [home("/.local/share/opencode/opencode.db"), home("/.local/share/opencode/auth.json")])
         #expect(opencode.logs == [home("/.local/share/opencode/opencode.db")])
     }
 
