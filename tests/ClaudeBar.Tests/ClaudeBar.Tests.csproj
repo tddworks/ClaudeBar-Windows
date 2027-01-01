@@ -24,6 +24,7 @@
     <Compile Include="..\..\app\LaunchArguments.cs" Link="LaunchArguments.cs" />
     <Compile Include="..\..\app\UpdateFlow.cs" Link="UpdateFlow.cs" />
     <Compile Include="..\..\app\UploadTask.cs" Link="UploadTask.cs" />
+    <Compile Include="..\..\app\UploadAge.cs" Link="UploadAge.cs" />
     <Compile Include="..\..\app\WslSettings.cs" Link="WslSettings.cs" />
     <Compile Include="..\..\app\WslHold.cs" Link="WslHold.cs" />
     <!-- The sample the HUD check shows, read as the C interface sends it. -->

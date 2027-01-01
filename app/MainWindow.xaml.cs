@@ -115,6 +115,8 @@ public sealed partial class MainWindow : Window
             Quit = Quit,
             Changed = OnHudChanged,
             Crossed = OnCrossed,
+            Ticked = ShowUploadAge,
+            StateRead = FollowUpload,
             SettingsChanged = ShowHudSettings,
         };
         _usage = DispatcherQueue.CreateTimer();
@@ -141,6 +143,10 @@ public sealed partial class MainWindow : Window
         ShowHudSettings();
         ShowWsl();
         AppWindow.Changed += OnWslWindowChanged;
+        AppWindow.Changed += (_, args) =>
+        {
+            if (args.DidVisibilityChange) ShowUploadAge();
+        };
         Navigate("limits");
     }
 
@@ -658,17 +664,29 @@ public sealed partial class MainWindow : Window
 
     private void ShowUploadStatus(JsonObject state)
     {
-        var refused = state["refused"]?.GetValue<int>() ?? 0;
-        DateTimeOffset? last = state["lastUpload"] is JsonNode at ? DateTimeOffset.Parse(at.GetValue<string>(), CultureInfo.InvariantCulture) : null;
-        var stale = last is { } uploadedAt && DateTimeOffset.Now - uploadedAt > TimeSpan.FromDays(1);
-        var copied = state["copiedKey"]?.GetValue<bool>() == true;
-        var text = copied ? "Not uploading · the key is a copy"
-            : last is { } uploaded ? $"Uploaded {Ago(uploaded)} · every hour" : "Not uploaded yet · every hour";
-        if (refused > 0 && !copied) text += $" · {Count(refused, "day")} refused, sent again each hour";
-        UploadStatus.Text = text;
-        UploadIcon.Glyph = copied || stale || last is null ? "\uE7BA" : "\uE930";
-        UploadIcon.Foreground = Resource(copied || stale ? "SystemFillColorCautionBrush" : last is null ? "TextFillColorTertiaryBrush" : "SystemFillColorSuccessBrush");
-        UploadDetail.Text = (last is { } done ? $"Last upload {Ago(done)}." : "Nothing uploaded yet.") + " A missed hour is caught up next time.";
+        var shown = UploadAge.Of(state, DateTimeOffset.Now);
+        UploadStatus.Text = shown.Status;
+        UploadDetail.Text = shown.Detail;
+        UploadIcon.Glyph = shown.Mark == UploadMark.Good ? "\uE930" : "\uE7BA";
+        UploadIcon.Foreground = Resource(shown.Mark switch
+        {
+            UploadMark.Good => "SystemFillColorSuccessBrush",
+            UploadMark.None => "TextFillColorTertiaryBrush",
+            _ => "SystemFillColorCautionBrush",
+        });
+    }
+
+    /// The upload's age as it is now, while the window can be seen.
+    private void ShowUploadAge()
+    {
+        if (AppWindow.IsVisible && _state is { } state && state["joined"]?.GetValue<bool>() == true) ShowUploadStatus(state);
+    }
+
+    /// The HUD's read brings the membership as the settings file has it, with
+    /// an upload the scheduled task made since.
+    private void FollowUpload(JsonObject read)
+    {
+        if (UploadAge.Follow(_state, read)) ShowUploadAge();
     }
 
     /// *Keep the key here*: the other PC is gone, or this is it after a repair.
@@ -1238,17 +1256,6 @@ public sealed partial class MainWindow : Window
     };
 
     private static string Count(long count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
-
-    /// When something happened, in the app's own words rather than the system's
-    /// date format, so every line reads in one language.
-    private static string Ago(DateTimeOffset at)
-    {
-        var since = DateTimeOffset.Now - at;
-        if (since < TimeSpan.FromMinutes(1)) return "just now";
-        if (since < TimeSpan.FromHours(1)) return $"{(long)since.TotalMinutes} min ago";
-        if (since < TimeSpan.FromDays(1)) return $"{Count((long)since.TotalHours, "hour")} ago";
-        return since < TimeSpan.FromDays(2) ? "yesterday" : $"{Count((long)since.TotalDays, "day")} ago";
-    }
 
     internal static string Tokens(long count) => count switch
     {
