@@ -18,7 +18,7 @@
 # make (no distro running, no HUD open): those never count as a pass. It exits
 # 1 on any FAIL, 2 when nothing failed but something went unverified, and 0
 # only when every check ran and passed. Windows PowerShell 5.1 or PowerShell 7.
-#   .\scripts\check-wsl.ps1 [-Exe out\win-x64\ClaudeBar.exe] [-Distro <name>] [-Start <name>] [-Tests probe,...] [-Minutes 11] [-KeepAnswer <file>] [-Upload]
+#   .\scripts\check-wsl.ps1 [-Exe out\win-x64\ClaudeBar.exe] [-Distro <name>] [-Start <name>] [-Tests probe,...] [-Minutes 16] [-KeepAnswer <file>] [-Upload]
 # -KeepAnswer keeps the probe check's answer, as it came, in that file: it
 # holds the distro's limits and days, so keep it off anything shared.
 # `hud` waits up to -Minutes for the running ClaudeBar's next HUD refresh to
@@ -38,7 +38,7 @@ param(
   [string]$Distro,
   [string]$Start,
   [string[]]$Tests = @('probe', 'marker', 'kept', 'zonefile', 'space', 'endall', 'cost', 'hud', 'stopped'),
-  [int]$Minutes = 11,
+  [int]$Minutes = 16,
   [string]$KeepAnswer,
   [switch]$Upload
 )

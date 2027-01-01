@@ -88,9 +88,22 @@ internal static class HudText
     internal static string NoteText(HudData.Note note) =>
         note.Label is null ? note.Value : $"{note.Label}: {note.Value}" + (note.Unit == "" ? "" : $" {note.Unit}");
 
-    internal static string NoLimits(HudData.Note? count, DateTimeOffset now) => "no limits to show";
+    /// What a tool with no limit to draw says on the HUD: its count, and the
+    /// time to when it starts over (`3,293 AI credits used · 12d 4h`), with its
+    /// label when no unit says what it counts (`Credits: Unlimited`); without
+    /// a count, `no limits to show`.
+    internal static string NoLimits(HudData.Note? count, DateTimeOffset now) =>
+        count is null ? "no limits to show" : CountText(count) + (count.ResetsAt is { } at ? $" · {Until(at - now)}" : "");
 
-    internal static string SpokenNoLimits(HudData.Note? count, DateTimeOffset now) => "no limits to show";
+    /// The same, in words: `3,293 AI credits used, resets in 12 days 4 hours`.
+    internal static string SpokenNoLimits(HudData.Note? count, DateTimeOffset now) =>
+        count is null ? "no limits to show" : CountText(count) + SpokenReset(count, now);
+
+    /// When a note's count starts over, after its words: `, resets in 12 days 4 hours`; nothing when it never does.
+    internal static string SpokenReset(HudData.Note note, DateTimeOffset now) =>
+        note.ResetsAt is { } at ? $", resets in {SpokenUntil(at - now)}" : "";
+
+    private static string CountText(HudData.Note note) => note.Unit == "" ? NoteText(note) : $"{note.Value} {note.Unit}";
 
     /// A stopped distro's tool, whose numbers are its last reading's
     /// (docs/plans/2026-11-03-wsl-design.md): `WSL isn't running · numbers from 14:05`.

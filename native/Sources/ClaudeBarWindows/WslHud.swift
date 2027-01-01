@@ -49,7 +49,10 @@ public final class WslHud {
     /// Work started and not yet done, for `settled()`.
     private var pending: [UUID: Task<Void, Never>] = [:]
 
-    public static let cadence: Duration = .seconds(600)
+    /// How often each running distro is probed. Each probe is a new process, so
+    /// it holds no answer from the last one: this is as long as ClaudeBar keeps
+    /// Claude's, whose server refuses for up to an hour when asked more often.
+    public static let cadence: Duration = .seconds(900)
 
     /// The running list is asked again when an answer finds it older than this.
     static let runningListAge: TimeInterval = 30
