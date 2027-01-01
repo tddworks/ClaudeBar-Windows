@@ -73,8 +73,14 @@ private func run(_ context: UnsafeMutableRawPointer?, _ callback: CBWCallback?,
     }
 }
 
+/// How many states have been read, so the app can tell an older one from a
+/// newer: by the count, as a clock set back would order `lastUpload` wrongly.
+@MainActor private var statesRead = 0
+
 @MainActor private func state(of membership: LeaderboardMembership) -> [String: Any] {
-    [
+    statesRead += 1
+    return [
+        "count": statesRead,
         "on": membership.isOn,
         "joined": membership.isJoined,
         "username": membership.username?.value ?? NSNull(),
