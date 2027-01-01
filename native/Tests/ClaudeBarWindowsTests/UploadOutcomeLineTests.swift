@@ -13,13 +13,14 @@ struct UploadOutcomeLineTests {
         URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("claudebar-upload.exe")
     }
 
-    /// Not joined, so the run logs that it skipped and ends: the same last
-    /// step as after an upload, with no server. Five runs, each its own log.
-    @Test func `should have the run's last line in the log once the uploader has ended`() throws {
+    /// Not joined, so the run logs that it started and that it skipped, and
+    /// ends: the same last step as after an upload, with no server. Five runs,
+    /// each its own log.
+    @Test func `should have the run's first line and its last in the log once the uploader has ended`() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let uploader = Self.uploader
         try #require(FileManager.default.fileExists(atPath: uploader.path), "no claudebar-upload.exe at \(uploader.path)")
-        var lines: [Int] = []
+        var lines: [[String]] = []
         for run in 0..<5 {
             let local = folder.appendingPathComponent("local-\(run)", isDirectory: true)
             let temp = folder.appendingPathComponent("temp-\(run)", isDirectory: true)
@@ -46,9 +47,12 @@ struct UploadOutcomeLineTests {
             #expect(logs.count == 1)
             let text = logs.first.flatMap { try? Data(contentsOf: $0.appendingPathComponent("ClaudeBar.log")) }
                 .map { String(decoding: $0, as: UTF8.self) } ?? ""
-            lines.append(text.split(separator: "\n").filter { $0.contains("Leaderboard upload skipped: not joined") }.count)
+            lines.append(text.split(separator: "\n").compactMap { line in
+                line.range(of: "Leaderboard upload ").map { String(line[$0.lowerBound...]) }
+            })
         }
 
-        #expect(lines == [1, 1, 1, 1, 1])
+        #expect(lines == Array(repeating: ["Leaderboard upload started by the scheduled task",
+                                           "Leaderboard upload skipped: not joined"], count: 5))
     }
 }

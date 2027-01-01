@@ -128,17 +128,26 @@ private struct FixedMachine: MachineIdentity {
     var model: DeviceLabel { DeviceLabel("Windows PC")! }
 }
 
-private final class MemoryKeyStore: SigningKeyStore, @unchecked Sendable {
+final class MemoryKeyStore: SigningKeyStore, @unchecked Sendable {
     private var stored: Data?
     func load() -> Data? { stored }
     func save(_ rawKey: Data) { stored = rawKey }
     func delete() { stored = nil }
 }
 
-/// A server that takes every call.
-private final class AcceptingServer: LeaderboardAPI, @unchecked Sendable {
+/// A server that takes every call; `onUpload` runs in each upload, and may refuse it.
+final class AcceptingServer: LeaderboardAPI, @unchecked Sendable {
+    private let onUpload: @Sendable () throws -> Void
+
+    init(onUpload: @escaping @Sendable () throws -> Void = {}) {
+        self.onUpload = onUpload
+    }
+
     func join(username: String, publicKey: String, label: String) async throws {}
-    func upload(_ days: [DailyTokens], as credentials: MemberCredentials) async throws -> [RefusedDay] { [] }
+    func upload(_ days: [DailyTokens], as credentials: MemberCredentials) async throws -> [RefusedDay] {
+        try onUpload()
+        return []
+    }
     func me(period: BoardPeriod, provider: String?, as credentials: MemberCredentials) async throws -> MemberSummary {
         MemberSummary(onBoard: nil, days: [], visible: true)
     }
