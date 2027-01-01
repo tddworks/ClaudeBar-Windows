@@ -62,6 +62,16 @@ public struct HudReading: Equatable, Sendable, Codable {
         public let value: String
         /// "available", "credits"; empty when the value says it all.
         public let unit: String
+        /// When what it counts starts over (a month's AI credits), when the
+        /// data source says; left out of the JSON when it doesn't.
+        public let resetsAt: Date?
+
+        public init(label: String?, value: String, unit: String, resetsAt: Date? = nil) {
+            self.label = label
+            self.value = value
+            self.unit = unit
+            self.resetsAt = resetsAt
+        }
     }
 
     public struct Tool: Equatable, Sendable, Codable {
@@ -167,7 +177,8 @@ public struct HudReading: Equatable, Sendable, Codable {
         for quota in snapshot.quotas { sections[section(quota.group)].quotas.append(quota) }
         for metric in snapshot.extensionMetrics ?? [] {
             // The Mac shows a group's note as its text alone, a login's own with its label.
-            sections[section(metric.group)].notes.append(Note(label: metric.group == nil ? metric.label : nil, value: metric.value, unit: metric.unit))
+            sections[section(metric.group)].notes.append(Note(label: metric.group == nil ? metric.label : nil, value: metric.value, unit: metric.unit,
+                                                              resetsAt: metric.resetsAt))
         }
         return sections.isEmpty ? [(nil, [], [])] : sections
     }

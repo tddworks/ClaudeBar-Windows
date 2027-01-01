@@ -21,29 +21,41 @@ struct HudMonitorTests {
     /// ClaudeBar's usage JSON carries whole seconds.
     private let now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded())
 
-    private func hud(_ products: [(id: String, ready: Bool)], cli: Set<String> = []) -> HudMonitor {
-        // No settings file: every default applies, as on a PC ClaudeBar's Mac app never ran on.
-        let settings = ClaudeBarSettings(url: FileManager.default.temporaryDirectory
-            .appendingPathComponent("cbw-\(UUID().uuidString).json"))
-        let made = products.map { stubbed($0.id, ready: $0.ready, cli: cli.contains($0.id), settings: settings) }
-        let monitor = QuotaMonitor(providers: Providers(made, settings: settings, make: { _ in fatalError("no adding in tests") }),
-                                   clock: Parked(), settingsRepository: settings, statusPolicy: { .absolute })
-        return HudMonitor(monitor: monitor)
+    private func hud(_ products: [(id: String, ready: Bool)], cli: Set<String> = [], keeping: [String: Int] = [:],
+                     clock: any Clock = Parked()) -> HudMonitor {
+        let settings = noSettings()
+        return hud(products.map { stubbed($0.id, ready: $0.ready, cli: cli.contains($0.id), keeping: keeping[$0.id], settings: settings) },
+                   settings: settings, clock: clock)
     }
 
-    /// A provider read over HTTP, or with `cli` by running its CLI, named as it is.
-    private func stubbed(_ id: String, ready: Bool, cli: Bool, settings: ClaudeBarSettings) -> Provider {
+    private func hud(_ made: [Provider], settings: ClaudeBarSettings, clock: any Clock = Parked()) -> HudMonitor {
+        let monitor = QuotaMonitor(providers: Providers(made, settings: settings, make: { _ in fatalError("no adding in tests") }),
+                                   clock: clock, settingsRepository: settings, statusPolicy: { .absolute })
+        return HudMonitor(monitor: monitor, clock: clock)
+    }
+
+    /// No settings file: every default applies, as on a PC ClaudeBar's Mac app never ran on.
+    private func noSettings() -> ClaudeBarSettings {
+        ClaudeBarSettings(url: FileManager.default.temporaryDirectory.appendingPathComponent("cbw-\(UUID().uuidString).json"))
+    }
+
+    /// A provider read over HTTP, or with `cli` by running its CLI, named as it
+    /// is; with `keeping`, its data source keeps an answer that many seconds.
+    private func stubbed(_ id: String, ready: Bool, cli: Bool, keeping: Int? = nil, settings: ClaudeBarSettings) -> Provider {
         let fetch = cli ? #"{"command":{"cli":"\#(id)","timeout":5}}"# : #"{"http":{"url":"https://stub.invalid/\#(id)"}}"#
         let json = """
         {"profile":{"id":"\(id)","name":"\(id.prefix(1).uppercased() + id.dropFirst())","links":{}},
          "dataSources":[{"kind":"\(cli ? "cli" : "stub")","credential":{"environment":"STUB_READY"},
-                         "fetch":\(fetch),"mapping":{"usage":{}}}],
+                         "fetch":\(fetch),"mapping":{"usage":{}}\(keeping.map { #","cache":{"ttl":\#($0)}"# } ?? "")}],
          "defaultDataSource":"\(cli ? "cli" : "stub")"}
         """
-        let definition = try! ProviderDefinition.parse(Data(json.utf8), origin: .custom)
+        return provider(try! ProviderDefinition.parse(Data(json.utf8), origin: .custom), ready: ready, settings: settings)
+    }
+
+    private func provider(_ definition: ProviderDefinition, ready: Bool = true, settings: ClaudeBarSettings) -> Provider {
         let server = server
         return Provider(definition: definition, settings: settings, accounts: [], makeDataSource: { source, _ in
-            DataSources.make(source, providerId: id, cliExecutor: Commands(server: server), network: server,
+            DataSources.make(source, providerId: definition.id, cliExecutor: Commands(server: server), network: server,
                              makeTransport: { _, _, _, _ in throw UsageError.executionFailed("no RPC in a stub") },
                              environment: { $0 == "STUB_READY" && ready ? "ready" : nil },
                              homeDirectory: FileManager.default.temporaryDirectory, now: { Date() })
@@ -114,6 +126,74 @@ struct HudMonitorTests {
         try await until { hud.answer().reading.tools.count == 2 }
         #expect(hud.answer().reading.tools.map { $0.lines[0].percentLeft } == [62, 88])
         #expect(server.asked("claude") == 1, "one background refresh, however often it is asked")
+    }
+
+    @Test func `should refresh each tool at its own pace, however long another keeps its answer`() async throws {
+        // CodeBuddy keeps its answer 30 minutes, and ClaudeBar has it on by default, signed in here or not.
+        server.answer("codex", ["quotas": [["type": "session", "percentRemaining": 88, "resetsAt": now.addingTimeInterval(4 * hour)]]])
+        let clock = OneTick(of: .seconds(600))
+        let hud = hud([("codex", true), ("codebuddy", false)], keeping: ["codebuddy": 1800], clock: clock)
+
+        _ = hud.answer()
+
+        try await until { clock.slept.count == 3 }
+        #expect(clock.slept.sorted() == [.seconds(600), .seconds(600), .seconds(1800)])
+        #expect(server.asked("codex") == 2, "read again after 10 minutes, not CodeBuddy's 30")
+    }
+
+    /// Antigravity as ClaudeBar defines it since v0.5.31: App, with no source to fall back to, and Cloud.
+    private func antigravity() throws -> ProviderDefinition {
+        let source = { (kind: String) in
+            """
+            {"kind":"\(kind)","credential":{"environment":"STUB_READY"},"fetch":{"http":{"url":"https://stub.invalid/\(kind)"}},"mapping":{"usage":{}}}
+            """
+        }
+        return try ProviderDefinition.parse(Data("""
+        {"profile":{"id":"antigravity","name":"Antigravity","links":{}},
+         "dataSources":[\(source("local")),\(source("cloud"))],"defaultDataSource":"local"}
+        """.utf8), origin: .custom)
+    }
+
+    @Test func `should read Antigravity from Google when its app can't be asked, with no source picked`() async throws {
+        server.refuse("local", status: 401)
+        server.answer("cloud", ["quotas": [["type": "session", "percentRemaining": 40, "resetsAt": now.addingTimeInterval(2 * hour)]]])
+        let settings = noSettings()
+        let definition = HudMonitor.fallingBackToCloud(try antigravity(), settings: settings)
+
+        let answer = await hud([provider(definition, settings: settings)], settings: settings).refresh()
+
+        #expect(answer.reading.tools.map { $0.lines.map(\.percentLeft) } == [[40]])
+        #expect(answer.problems.isEmpty)
+    }
+
+    @Test func `should read Antigravity only from the source the person picked`() async throws {
+        server.refuse("local", status: 401)
+        server.answer("cloud", ["quotas": [["type": "session", "percentRemaining": 40, "resetsAt": now.addingTimeInterval(2 * hour)]]])
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("cbw-\(UUID().uuidString).json")
+        try Data(#"{"antigravity":{"probeMode":"local"}}"#.utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let settings = ClaudeBarSettings(url: file)
+        let definition = HudMonitor.fallingBackToCloud(try antigravity(), settings: settings)
+
+        let answer = await hud([provider(definition, settings: settings)], settings: settings).refresh()
+
+        #expect(answer.reading.tools.isEmpty)
+        #expect(answer.problems.map(\.kind) == ["signedOut"])
+    }
+
+    /// The real definition, at the pin: rewritten whole, with only App's fallback added.
+    @Test func `should give ClaudeBar's own Antigravity the fallback, and leave every other provider as it is`() throws {
+        let settings = noSettings()
+        let own = try #require(ProviderFactory.builtInDefinitions["antigravity"])
+
+        let read = HudMonitor.fallingBackToCloud(own, settings: settings)
+
+        #expect(read.dataSource("local")?.fallback?.to == "cloud")
+        #expect(read.dataSource("local")?.fallbackOn == ["cliNotFound": "cloud"])
+        #expect(read.dataSource("cloud") == own.dataSource("cloud"))
+        #expect(read.dataSource("cli") == own.dataSource("cli"))
+        #expect(read.profile == own.profile)
+        #expect(ProviderFactory.builtInDefinitions.values.allSatisfy { $0.id == "antigravity" || HudMonitor.fallingBackToCloud($0, settings: settings) == $0 })
     }
 
     @Test func `should refresh every tool before it answers a refresh`() async throws {
@@ -233,6 +313,27 @@ private struct Commands: CLIExecutor {
         guard server.starts(binary) else { throw UsageError.cliNotFound(binary) }
         return CLIResult(output: try server.run(binary))
     }
+}
+
+/// A clock on which one wait of `tick` passes at once, and every other lasts until the monitor stops.
+private final class OneTick: Clock, @unchecked Sendable {
+    private let tick: Duration
+    private let lock = NSLock()
+    private var waits: [Duration] = []
+
+    init(of tick: Duration) { self.tick = tick }
+
+    var slept: [Duration] { lock.withLock { waits } }
+
+    func sleep(for duration: Duration) async throws {
+        let passes = lock.withLock {
+            waits.append(duration)
+            return duration == tick && waits.filter { $0 == tick }.count == 1
+        }
+        if !passes { try await Task.sleep(for: .seconds(86_400)) }
+    }
+
+    func sleep(nanoseconds: UInt64) async throws { try await sleep(for: .nanoseconds(Int64(nanoseconds))) }
 }
 
 /// A clock whose sleep lasts until the monitor stops: one background tick per test.

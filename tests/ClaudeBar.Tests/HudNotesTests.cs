@@ -17,9 +17,10 @@ public sealed class HudNotesTests
         ["windowSeconds"] = 604800, ["status"] = status, ["runningHot"] = false, ["tick"] = 40.0, ["strip"] = true,
     };
 
-    private static JsonObject Note(string value, string? label = null, string unit = "")
+    private static JsonObject Note(string value, string? label = null, string unit = "", DateTimeOffset? resetsAt = null)
     {
         var note = new JsonObject { ["value"] = value, ["unit"] = unit };
+        if (resetsAt is { } at) note["resetsAt"] = at.ToUnixTimeSeconds();
         if (label is not null) note["label"] = label;
         return note;
     }
@@ -212,7 +213,7 @@ public sealed class HudNotesTests
     }
 
     [TestMethod]
-    public void Should_keep_a_login_with_notes_and_no_limit_on_the_HUD_as_one_with_no_limits_to_show()
+    public void Should_keep_a_login_with_notes_and_no_limit_on_the_HUD_as_a_row_of_its_own()
     {
         var data = Read(new[] { Tool("codex", Array.Empty<JsonObject>(), new[] { Note("Unlimited", "Credits") }) });
 
@@ -222,6 +223,31 @@ public sealed class HudNotesTests
         Assert.IsNull(row.Headline);
         Assert.IsNull(row.Problem);
         Assert.IsFalse(row.Tool.NotesOnly);
+    }
+
+    [TestMethod]
+    public void Should_say_what_a_login_with_no_limit_has_used_and_when_its_count_starts_over()
+    {
+        // A Copilot Business seat (ClaudeBar #786): no quota, this month's AI credits.
+        var data = Read(new[] { Tool("copilot", Array.Empty<JsonObject>(), new[] { Note("3,293", "Monthly", "AI credits used", Now.AddDays(12).AddHours(4)) }) });
+
+        var count = data.Summary().Rows.Single().Tool!.Count;
+
+        Assert.AreEqual("3,293 AI credits used · 12d 4h", HudText.NoLimits(count, Now));
+        Assert.AreEqual("3,293 AI credits used, resets in 12 days 4 hours", HudText.SpokenNoLimits(count, Now));
+        Assert.AreEqual(Now.AddDays(13).AddHours(4), data.Shifted(TimeSpan.FromDays(1)).Tools.Single().Notes.Single().ResetsAt, "the check's sample moves it with the other dates");
+    }
+
+    [TestMethod]
+    public void Should_name_a_count_without_a_unit_and_say_no_limits_to_show_without_a_count()
+    {
+        var unlimited = Read(new[] { Tool("codex", Array.Empty<JsonObject>(), new[] { Note("Unlimited", "Credits") }) }).Tools.Single();
+        var balance = Read(new[] { Tool("amp", Array.Empty<JsonObject>()) }).Tools.Single();
+        var limited = Read(new[] { Tool("codex", new[] { Line("7d", 71) }, new[] { Note("2", "Usage limit resets", "available") }) }).Tools.Single();
+
+        Assert.AreEqual("Credits: Unlimited", HudText.NoLimits(unlimited.Count, Now));
+        Assert.AreEqual("no limits to show", HudText.NoLimits(balance.Count, Now));
+        Assert.IsNull(limited.Count, "never beside limits");
     }
 
     [TestMethod]

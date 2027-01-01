@@ -45,7 +45,7 @@ Two changes go to ClaudeBar first, as problem-first issues:
 
 ## Running it
 
-- **When:** for each distro that's on in Settings and running: the full probe at each HUD refresh (every 10 minutes, and *Refresh*), and from phase 2 `--logs-only` at each hourly upload. Only the HUD's refresh runs a tool's CLI in the distro.
+- **When:** for each distro that's on in Settings and running: the full probe every 15 minutes (each probe is a new process that holds no earlier answer, and Claude's server refuses for up to an hour when asked more often) and on *Refresh*, and from phase 2 `--logs-only` at each hourly upload. Only the HUD's refresh runs a tool's CLI in the distro.
 - **One at a time,** per distro: the app and the uploader wait on a named mutex for it, as they do for the settings file.
 - **How long:** about 25 s warm, most of it Claude's CLI; 57 s on the first run after the distro starts. The HUD shows this PC's logins first and a distro's when its answer comes.
 - **It doesn't start a distro on purpose,** best effort: one that stops between the listing and the launch is started again by `wsl.exe`, which takes 27–36 s.

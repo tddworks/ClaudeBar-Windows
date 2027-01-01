@@ -95,6 +95,24 @@ struct HudNotesTests {
         #expect(!codex.notesOnly)
     }
 
+    @Test func `should say when a login's count starts over, in seconds since 1970, and nothing for one that never does`() throws {
+        // A Copilot Business seat (ClaudeBar #786): no quota, this month's AI credits.
+        let resetsAt = Date(timeIntervalSince1970: 1_801_440_000)
+        let reading = HudReading(snapshots: [UsageSnapshot(
+            providerId: "copilot", quotas: [], capturedAt: now,
+            extensionMetrics: [ExtensionMetric(label: "Monthly", value: "3,293", unit: "AI credits used", resetsAt: resetsAt),
+                               ExtensionMetric(label: "Credits", value: "12", unit: "credits")]
+        )], policy: .absolute)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+
+        let json = try #require(try JSONSerialization.jsonObject(with: encoder.encode(reading)) as? [String: Any])
+
+        let notes = try #require((json["tools"] as? [[String: Any]])?.first?["notes"] as? [[String: Any]])
+        #expect((notes[0]["resetsAt"] as? NSNumber)?.doubleValue == 1_801_440_000)
+        #expect(notes[1]["resetsAt"] == nil)
+    }
+
     @Test func `should name Claude's plan as its badge says, ULTRA, MAX or TEAM`() {
         let tiers: [AccountTier] = [.custom("ULTRA"), .claudeMax, .custom("TEAM")]
         let reading = HudReading(snapshots: tiers.enumerated().map { index, tier in

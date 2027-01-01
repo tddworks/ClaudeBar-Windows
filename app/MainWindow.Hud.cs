@@ -87,7 +87,7 @@ public sealed partial class MainWindow
         var notes = tool?.Notes ?? Array.Empty<HudData.Note>();
         foreach (var note in notes.Where(note => note.Label is null)) card.Children.Add(GroupNote(note));
         foreach (var line in tool?.Lines ?? Array.Empty<HudData.Line>()) card.Children.Add(LimitsRow(look, line, now, culture, stale: problem is not null));
-        foreach (var note in notes.Where(note => note.Label is not null)) card.Children.Add(LoginNote(note));
+        foreach (var note in notes.Where(note => note.Label is not null)) card.Children.Add(LoginNote(note, now));
         if (tool is { Lines.Count: 0, Notes.Count: 0 } && problem is null)
             card.Children.Add(new TextBlock { Text = "No limit with a share left to show.", Style = (Style)Root.Resources["Secondary"] });
         // What to do; an account omp signed out says it in its notes, shown above.
@@ -119,19 +119,20 @@ public sealed partial class MainWindow
     private TextBlock GroupNote(HudData.Note note) =>
         new() { Text = note.Value, Style = (Style)Root.Resources["Secondary"], TextWrapping = TextWrapping.Wrap, MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left };
 
-    /// A login's own note, in the limits' first column: `Credits   59,691 credits`.
-    private Grid LoginNote(HudData.Note note)
+    /// A login's own note, in the limits' first column: `Credits   59,691 credits`,
+    /// and when its count starts over: `Monthly   3,293 AI credits used · resets in 12d 4h`.
+    private Grid LoginNote(HudData.Note note, DateTimeOffset now)
     {
         var row = new Grid { ColumnSpacing = 12 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var label = new TextBlock { Text = note.Label, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         ToolTipService.SetToolTip(label, note.Label);
-        var value = new TextBlock { Text = note.Unit == "" ? note.Value : $"{note.Value} {note.Unit}", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var value = new TextBlock { Text = (note.Unit == "" ? note.Value : $"{note.Value} {note.Unit}") + (note.ResetsAt is { } at ? $" · resets in {HudText.Until(at - now)}" : ""), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(value, 1);
         row.Children.Add(label);
         row.Children.Add(value);
-        AutomationProperties.SetName(row, HudText.NoteText(note));
+        AutomationProperties.SetName(row, HudText.NoteText(note) + HudText.SpokenReset(note, now));
         return row;
     }
 

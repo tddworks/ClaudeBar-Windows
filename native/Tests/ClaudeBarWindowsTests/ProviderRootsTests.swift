@@ -42,12 +42,12 @@ struct ProviderRootsTests {
 
     @Test func `should take a database file whole`() {
         let opencode = roots("opencode-go")
-        #expect(opencode.credentials == [home("/.local/share/opencode/auth.json"), home("/.local/share/opencode/opencode.db")])
+        #expect(opencode.credentials == [home("/.local/share/opencode/opencode.db"), home("/.local/share/opencode/auth.json")])
         #expect(opencode.logs == [home("/.local/share/opencode/opencode.db")])
     }
 
     @Test func `should take a folder an account setting names, not only the account's folder`() {
-        #expect(roots("kimi").credentials == [home("/.kimi")])
-        #expect(roots("kimi", ["KIMI_SHARE_DIR": "/home/me/k"]).credentials == ["/home/me/k"])
+        #expect(roots("kimi").credentials == [home("/.kimi-code")])
+        #expect(roots("kimi", ["KIMI_CODE_HOME": "/home/me/k"]).credentials == ["/home/me/k"])
     }
 }

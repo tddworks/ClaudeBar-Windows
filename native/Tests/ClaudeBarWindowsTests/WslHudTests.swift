@@ -1,5 +1,6 @@
 import Foundation
 import Leaderboard
+import Providers
 import Testing
 @testable import ClaudeBarShared
 @testable import ClaudeBarWindows
@@ -42,6 +43,14 @@ struct WslHudTests {
         #expect(probe.calls == ["Ubuntu-26.04"])
         #expect(!shown(answer, in: "Ubuntu-26.04").isEmpty)
         #expect(shown(answer, in: "Debian").isEmpty)
+    }
+
+    /// A probe is a new process, so nothing in it keeps Claude's answer as this PC's monitor does.
+    @Test func `should wait between two probes at least as long as ClaudeBar keeps Claude's answer`() throws {
+        let claude = try #require(ProviderFactory.builtInDefinitions["claude"])
+        let kept = try #require(claude.dataSource(claude.defaultDataSource)?.cache?.ttl)
+
+        #expect(WslHud.cadence >= .seconds(kept))
     }
 
     @Test func `should show a stopped distro's kept numbers as not running, and not probe it`() async {

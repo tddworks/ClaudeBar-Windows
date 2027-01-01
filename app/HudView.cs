@@ -89,7 +89,7 @@ internal sealed class HudView
             Measure(data, summary);
             foreach (var row in summary.Rows)
                 body.Children.Add(Clickable(row.Tool is null ? DownRow(data.LookOf(row.Problem!.Id), row.Problem, input.Dark)
-                    : row.Headline is null ? row.Problem is { } down ? DownRow(data.LookOf(row.Tool.Id), down, input.Dark) : NoLimitsRow(data.LookOf(row.Tool.Id), input.Dark)
+                    : row.Headline is null ? row.Problem is { } down ? DownRow(data.LookOf(row.Tool.Id), down, input.Dark) : NoLimitsRow(data.LookOf(row.Tool.Id), row.Tool.Count, input)
                     : ToolRow(data, row, input)));
             if (summary.Fine is { } fine) body.Children.Add(Clickable(QuietRow(data, fine)));
         }
@@ -239,12 +239,13 @@ internal sealed class HudView
         return row;
     }
 
-    /// A tool whose limits have no share to draw (balances only): `○ Amp  no limits to show`.
-    private HudRow NoLimitsRow(HudData.Look look, bool dark)
+    /// A tool with no share to draw: its count, `○ Copilot  3,293 AI credits
+    /// used · 12d 4h`, or with none (balances only), `○ Amp  no limits to show`.
+    private HudRow NoLimitsRow(HudData.Look look, HudData.Note? count, Input input)
     {
-        var row = Row(look, dark, hollow: true, look.Name, "HudStrongSecondary", nameSpan: 3);
-        Place(row, Text("no limits to show", Tail("HudSecondary")), 4, span: 3);
-        AutomationProperties.SetName(row, $"{look.Name}: no limits to show");
+        var row = Row(look, input.Dark, hollow: true, look.Name, "HudStrongSecondary", nameSpan: 3);
+        Place(row, Text(HudText.NoLimits(count, input.Now), Tail("HudSecondary")), 4, span: 3);
+        AutomationProperties.SetName(row, $"{look.Name}: {HudText.SpokenNoLimits(count, input.Now)}");
         return row;
     }
 
@@ -583,10 +584,10 @@ internal sealed class HudView
                 var name = data.LookOf(down.Tool?.Id ?? down.Problem!.Id).Name;
                 var words = down.Problem?.Kind switch
                 {
-                    null => "no limits to show", "signedOut" => "signed out", "reading" => "reading", "notRunning" => "not running", _ => "couldn't read",
+                    null => HudText.NoLimits(down.Tool?.Count, input.Now), "signedOut" => "signed out", "reading" => "reading", "notRunning" => "not running", _ => "couldn't read",
                 };
                 dots.Children.Add(StatusDot("HudDotDown", $"{name}: {words}"));
-                others.Add($"{name} {words}");
+                others.Add($"{name} {(down.Problem is null ? HudText.SpokenNoLimits(down.Tool?.Count, input.Now) : words)}");
             }
             if (dots.Children.Count > 0) parts.Children.Add(dots);
             if (others.Count > 0) sentences.Add(string.Join(", ", others));

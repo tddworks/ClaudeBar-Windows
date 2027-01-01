@@ -1,3 +1,4 @@
+import DataSources
 import Foundation
 import Monitoring
 import Providers
@@ -69,18 +70,22 @@ public final class HudMonitor {
     }
 
     public let monitor: QuotaMonitor
+    private let clock: any Clock
     private let interval: Duration
     /// Every provider ClaudeBar knows, for the colours of the products an aggregator's groups name.
     private let definitions: [ProviderDefinition]
-    private var loop: Task<Void, Never>?
+    /// Each login's background refresh, once started.
+    private var loops: [Task<Void, Never>] = []
     /// Logins found with no tool or sign-in to read with, at the last refresh.
     private var notReady: Set<String> = []
 
     /// `interval` is the background cadence, ClaudeBar's default 10 minutes
-    /// unless given; the monitor never polls faster than once a minute.
-    public init(monitor: QuotaMonitor, interval: Duration = .seconds(600),
+    /// unless given; a login whose data source keeps its answer longer waits
+    /// that long.
+    public init(monitor: QuotaMonitor, clock: any Clock = SystemClock(), interval: Duration = .seconds(600),
                 definitions: [ProviderDefinition] = Array(ProviderFactory.builtInDefinitions.values)) {
         self.monitor = monitor
+        self.clock = clock
         self.interval = interval
         self.definitions = definitions
     }
@@ -88,7 +93,7 @@ public final class HudMonitor {
     /// Every provider ClaudeBar finds on this PC, on this PC's platform.
     public convenience init(settings: ClaudeBarSettings = ClaudeBarSettings()) {
         let engine = Engine(settings: settings)
-        let definitions = ProviderCatalog().detect()
+        let definitions = ProviderCatalog().detect().map { Self.fallingBackToCloud($0, settings: settings) }
         let providers = Providers(ProviderFactory.make(definitions, engine: engine), settings: settings,
                                   make: { ProviderFactory.make($0, engine: engine) })
         self.init(monitor: QuotaMonitor(providers: providers, clock: SystemClock(), settingsRepository: settings,
@@ -106,31 +111,64 @@ public final class HudMonitor {
     public func refresh() async -> Answer {
         start()
         await monitor.refreshAll()
-        await checkReadiness()
+        for login in monitor.lineup { await checkReadiness(of: login) }
         return current()
     }
 
-    /// Starts the background refresh of the whole lineup, once.
+    /// Starts each login's background refresh, once. Every login has its own
+    /// wait: one `QuotaMonitor` loop over the lineup would wait for the
+    /// slowest of them, whether or not that one is set up here (CodeBuddy's
+    /// 30 minutes, Claude's 15).
     private func start() {
-        guard loop == nil else { return }
-        let events = monitor.startMonitoring(interval: interval, providerIds: monitor.lineup.map(\.id))
-        loop = Task { [weak self] in
-            for await event in events {
-                guard case .refreshed = event else { continue }
-                await self?.checkReadiness()
+        guard loops.isEmpty else { return }
+        loops = monitor.lineup.map { login in
+            Task { [weak self, clock] in
+                while !Task.isCancelled {
+                    guard let wait = await self?.refreshInBackground(login) else { return }
+                    do { try await clock.sleep(for: wait) } catch { return }
+                }
             }
         }
     }
 
-    /// Which logins without an error have nothing to read with: the monitor
-    /// skips them without a word, as ClaudeBar's popover does, and keeps any
-    /// numbers they showed before.
-    private func checkReadiness() async {
-        var found: Set<String> = []
-        for login in monitor.lineup where login.lastError == nil {
-            if let product = monitor.product(of: login), await !product.isAvailable(login) { found.insert(login.id) }
+    /// Refreshes `login` as the monitor's own loop does, then answers how
+    /// long until the next: `interval`, or as long as its data source keeps an
+    /// answer, asked each time so a data source picked since counts.
+    private func refreshInBackground(_ login: Account) async -> Duration {
+        await FetchContext.$qualityOfService.withValue(.utility) {
+            await monitor.refresh(providerId: login.id, kind: .background)
         }
-        notReady = found
+        await checkReadiness(of: login)
+        return max(interval, monitor.product(of: login)?.backgroundRefreshFloor ?? .zero)
+    }
+
+    /// Whether a login without an error has nothing to read with: the monitor
+    /// skips it without a word, as ClaudeBar's popover does, and keeps any
+    /// numbers it showed before.
+    private func checkReadiness(of login: Account) async {
+        if login.lastError == nil, let product = monitor.product(of: login), await !product.isAvailable(login) {
+            notReady.insert(login.id)
+        } else {
+            notReady.remove(login.id)
+        }
+    }
+
+    /// Antigravity's App source with the Cloud source after it, as ClaudeBar
+    /// read it until v0.5.31. Since then ClaudeBar reads only the source picked
+    /// in its settings, and App can't read Antigravity 2.36 and later; this
+    /// app has no such setting, so without a pick it still tries both. A pick
+    /// made by hand in ClaudeBar's settings file counts from the next start.
+    static func fallingBackToCloud(_ definition: ProviderDefinition, settings: any MultiAccountSettingsRepository) -> ProviderDefinition {
+        guard definition.id == "antigravity", settings.dataSourceKind(forProvider: definition.id) == nil,
+              definition.dataSource("cloud") != nil,
+              var json = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(definition))) as? [String: Any],
+              var sources = json["dataSources"] as? [[String: Any]],
+              let app = sources.firstIndex(where: { $0["kind"] as? String == "local" }) else { return definition }
+        sources[app]["fallback"] = "cloud"
+        sources[app]["fallbackOn"] = ["cliNotFound": "cloud"]
+        json["dataSources"] = sources
+        let data = try? JSONSerialization.data(withJSONObject: json)
+        return data.flatMap { try? ProviderDefinition.parse($0, origin: definition.profile.origin) } ?? definition
     }
 
     private func current() -> Answer {

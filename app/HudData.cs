@@ -21,8 +21,9 @@ internal sealed record HudData(
 
     /// A note the Mac's card shows beside a tool's limits: a login's own,
     /// with its label and unit (`Credits`, `59,691`, `credits`), or a group's,
-    /// its text alone (`1 saved reset · next expires Nov 7`).
-    internal sealed record Note(string? Label, string Value, string Unit);
+    /// its text alone (`1 saved reset · next expires Nov 7`), and when what it
+    /// counts starts over, if the reading says (Copilot's AI credits this month).
+    internal sealed record Note(string? Label, string Value, string Unit, DateTimeOffset? ResetsAt = null);
 
     /// A tool's limits in its own order, with the one that stops the person
     /// first (`Headline`, ClaudeBar's rule: the HUD never ranks them again),
@@ -39,6 +40,11 @@ internal sealed record HudData(
         /// nothing for, a balance it writes as a note, one it signed out.
         /// Only the Limits page shows it, unless it's signed out.
         internal bool NotesOnly => Group is not null && Lines.Count == 0 && Notes.Count > 0;
+
+        /// What a login with no limit to draw says in its place: its first own
+        /// note, a count or a balance (`3,293 AI credits used`), as the Mac's
+        /// *All* tab shows it; null for one with limits, or with no such note.
+        internal Note? Count => Lines.Count > 0 ? null : Notes.FirstOrDefault(note => note.Label is not null);
     }
 
     /// A tool without live numbers: `reading` (not read yet), `signedOut`,
@@ -158,7 +164,7 @@ internal sealed record HudData(
                 Date(line["runsOutAt"]),
                 line["key"]?.GetValue<string>() ?? line["window"]?.GetValue<string>() ?? "")).ToList(),
             (tool["notes"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Select(note => new Note(
-                note["label"]?.GetValue<string>(), note["value"]?.GetValue<string>() ?? "", note["unit"]?.GetValue<string>() ?? "")).ToList(),
+                note["label"]?.GetValue<string>(), note["value"]?.GetValue<string>() ?? "", note["unit"]?.GetValue<string>() ?? "", Date(note["resetsAt"]))).ToList(),
             Date(tool["outUntil"]),
             tool["runningHot"]?.GetValue<bool>() == true,
             (int)(tool["headline"]?.GetValue<double>() ?? 0),
@@ -238,6 +244,7 @@ internal sealed record HudData(
             OutUntil = tool.OutUntil + by,
             ReadAt = tool.ReadAt + by,
             Lines = tool.Lines.Select(line => line with { ResetsAt = line.ResetsAt + by, RunsOutAt = line.RunsOutAt + by }).ToList(),
+            Notes = tool.Notes.Select(note => note with { ResetsAt = note.ResetsAt + by }).ToList(),
         }).ToList(),
     };
 
