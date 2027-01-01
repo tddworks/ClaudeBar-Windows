@@ -11,7 +11,7 @@ struct EnvironmentImportTests {
     func `should collect every variable a definition names, from the bundled definitions`() {
         let names = EnvironmentImport.names(usedBy: Array(ProviderFactory.builtInDefinitions.values))
 
-        #expect(Set(["CLAUDE_CONFIG_DIR", "CODEX_HOME", "KIMI_SHARE_DIR", "PI_CODING_AGENT_DIR", "XDG_DATA_HOME"]).isSubset(of: Set(names)))
+        #expect(Set(["CLAUDE_CONFIG_DIR", "CODEX_HOME", "KIMI_CODE_HOME", "PI_CODING_AGENT_DIR", "XDG_DATA_HOME"]).isSubset(of: Set(names)))
         #expect(names == names.sorted())
     }
 

@@ -88,6 +88,10 @@ internal static class HudText
     internal static string NoteText(HudData.Note note) =>
         note.Label is null ? note.Value : $"{note.Label}: {note.Value}" + (note.Unit == "" ? "" : $" {note.Unit}");
 
+    internal static string NoLimits(HudData.Note? count, DateTimeOffset now) => "no limits to show";
+
+    internal static string SpokenNoLimits(HudData.Note? count, DateTimeOffset now) => "no limits to show";
+
     /// A stopped distro's tool, whose numbers are its last reading's
     /// (docs/plans/2026-11-03-wsl-design.md): `WSL isn't running · numbers from 14:05`.
     internal static string NotRunning(DateTimeOffset? readAt, CultureInfo culture) =>

@@ -22,7 +22,7 @@ internal sealed record HudData(
     /// A note the Mac's card shows beside a tool's limits: a login's own,
     /// with its label and unit (`Credits`, `59,691`, `credits`), or a group's,
     /// its text alone (`1 saved reset · next expires Nov 7`).
-    internal sealed record Note(string? Label, string Value, string Unit);
+    internal sealed record Note(string? Label, string Value, string Unit, DateTimeOffset? ResetsAt = null);
 
     /// A tool's limits in its own order, with the one that stops the person
     /// first (`Headline`, ClaudeBar's rule: the HUD never ranks them again),
@@ -38,6 +38,8 @@ internal sealed record HudData(
         /// A group with notes and no limit to draw: an account omp measures
         /// nothing for, a balance it writes as a note, one it signed out.
         /// Only the Limits page shows it, unless it's signed out.
+        internal Note? Count => null;
+
         internal bool NotesOnly => Group is not null && Lines.Count == 0 && Notes.Count > 0;
     }
 

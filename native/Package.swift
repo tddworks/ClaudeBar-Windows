@@ -17,7 +17,7 @@ let package = Package(
     ],
     dependencies: [
         // ClaudeBar at a commit, bumped on purpose, never silently (CONTRIBUTING).
-        .package(url: "https://github.com/tddworks/ClaudeBar.git", revision: "aa88b0f4b879b7ac331233c571a58bd7a680b1c6"),
+        .package(url: "https://github.com/tddworks/ClaudeBar.git", revision: "9e6d1dbe98a8e09adeeb34c3f485c3c28aeef3a1"),
     ],
     targets: [
         .target(name: "ClaudeBarShared", dependencies: [.product(name: "ClaudeBarKit", package: "ClaudeBar")]),

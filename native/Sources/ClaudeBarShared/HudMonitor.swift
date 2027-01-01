@@ -78,7 +78,7 @@ public final class HudMonitor {
 
     /// `interval` is the background cadence, ClaudeBar's default 10 minutes
     /// unless given; the monitor never polls faster than once a minute.
-    public init(monitor: QuotaMonitor, interval: Duration = .seconds(600),
+    public init(monitor: QuotaMonitor, clock: any Clock = SystemClock(), interval: Duration = .seconds(600),
                 definitions: [ProviderDefinition] = Array(ProviderFactory.builtInDefinitions.values)) {
         self.monitor = monitor
         self.interval = interval
@@ -131,6 +131,10 @@ public final class HudMonitor {
             if let product = monitor.product(of: login), await !product.isAvailable(login) { found.insert(login.id) }
         }
         notReady = found
+    }
+
+    static func fallingBackToCloud(_ definition: ProviderDefinition, settings: any MultiAccountSettingsRepository) -> ProviderDefinition {
+        definition
     }
 
     private func current() -> Answer {
