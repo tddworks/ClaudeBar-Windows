@@ -587,7 +587,7 @@ internal sealed class HudView
                     null => HudText.NoLimits(down.Tool?.Count, input.Now), "signedOut" => "signed out", "reading" => "reading", "notRunning" => "not running", _ => "couldn't read",
                 };
                 dots.Children.Add(StatusDot("HudDotDown", $"{name}: {words}"));
-                others.Add($"{name} {words}");
+                others.Add($"{name} {(down.Problem is null ? HudText.SpokenNoLimits(down.Tool?.Count, input.Now) : words)}");
             }
             if (dots.Children.Count > 0) parts.Children.Add(dots);
             if (others.Count > 0) sentences.Add(string.Join(", ", others));

@@ -156,7 +156,8 @@ public final class HudMonitor {
     /// Antigravity's App source with the Cloud source after it, as ClaudeBar
     /// read it until v0.5.31. Since then ClaudeBar reads only the source picked
     /// in its settings, and App can't read Antigravity 2.36 and later; this
-    /// app has no such setting, so without a pick it still tries both.
+    /// app has no such setting, so without a pick it still tries both. A pick
+    /// made by hand in ClaudeBar's settings file counts from the next start.
     static func fallingBackToCloud(_ definition: ProviderDefinition, settings: any MultiAccountSettingsRepository) -> ProviderDefinition {
         guard definition.id == "antigravity", settings.dataSourceKind(forProvider: definition.id) == nil,
               definition.dataSource("cloud") != nil,
